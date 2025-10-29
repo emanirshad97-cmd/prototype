@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Greenly – Carbon Tracking App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        /* Custom styles for the space theme */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1121; /* Deep space blue */
+        }
+
+        .app-container {
+            min-height: 100vh;
+            background: radial-gradient(circle at center, rgba(17, 24, 39, 0.9) 0%, rgba(12, 17, 30, 1) 100%);
+            color: white;
+            padding-top: 5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card {
+            background-color: rgba(30, 41, 59, 0.6); /* Slate blue with transparency */
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(59, 130, 246, 0.2); /* Subtle blue border */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        
+        /* Style for the D3 Galaxy SVG container */
+        #galaxy-svg-container {
+            width: 100%;
+            max-width: 1000px;
+            height: 500px;
+            margin: 0 auto;
+        }
+
+        /* Greenly Orb animation (simulated) */
+        .greenly-orb {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 100;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+        }
+        .greenly-orb:hover {
+            transform: scale(1.05);
+        }
+        .orb-glow {
+            box-shadow: 0 0 15px rgba(52, 211, 153, 0.8), 0 0 5px rgba(52, 211, 153, 1);
+            animation: pulse 2s infinite alternate;
+        }
+        @keyframes pulse {
+            from { box-shadow: 0 0 10px rgba(52, 211, 153, 0.5), 0 0 3px rgba(52, 211, 153, 1); }
+            to { box-shadow: 0 0 20px rgba(52, 211, 153, 0.9), 0 0 8px rgba(52, 211, 153, 1); }
+        }
+        
+        /* Custom scrollbar for dark theme */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: rgba(59, 130, 246, 0.4);
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background-color: rgba(17, 24, 39, 0.4);
+        }
+
+        /* Transition utility for screen changes */
+        .screen-transition {
+            transition: opacity 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="custom-scrollbar">
+
+    <nav class="fixed top-0 left-0 right-0 z-50 bg-gray-900/80 backdrop-blur-md shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0 text-xl font-extrabold text-green-400 tracking-wider">
+                        <span class="text-green-400">Greenly</span>
+                        <span class="text-white text-sm opacity-60 ml-2">Carbon Tracking</span>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="auth-status" class="text-sm font-medium text-gray-300 hover:text-white transition duration-150">
+                        Loading Auth...
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="app-container w-full max-w-7xl mx-auto p-4 custom-scrollbar">
+
+        <div class="fixed top-24 left-4 z-40 flex flex-col space-y-3">
+            <button onclick="changeScreen('dashboard')" id="nav-dashboard" class="nav-button bg-blue-600 hover:bg-blue-700 p-3 rounded-full shadow-lg transition duration-300 transform hover:scale-105" title="Dashboard">
+                <i data-lucide="layout-dashboard" class="w-6 h-6"></i>
+            </button>
+            <button onclick="changeScreen('proof')" id="nav-proof" class="nav-button bg-gray-700 hover:bg-blue-600 p-3 rounded-full shadow-lg transition duration-300 transform hover:scale-105" title="Green Proof System™">
+                <i data-lucide="check-check" class="w-6 h-6"></i>
+            </button>
+            <button onclick="changeScreen('gamification')" id="nav-gamification" class="nav-button bg-gray-700 hover:bg-blue-600 p-3 rounded-full shadow-lg transition duration-300 transform hover:scale-105" title="Gamification Hub">
+                <i data-lucide="award" class="w-6 h-6"></i>
+            </button>
+            <button onclick="changeScreen('reports')" id="nav-reports" class="nav-button bg-gray-700 hover:bg-blue-600 p-3 rounded-full shadow-lg transition duration-300 transform hover:scale-105" title="Reports & Insights">
+                <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+            </button>
+            <button onclick="changeScreen('security')" id="nav-security" class="nav-button bg-gray-700 hover:bg-blue-600 p-3 rounded-full shadow-lg transition duration-300 transform hover:scale-105" title="Security & Backup">
+                <i data-lucide="cloud-lightning" class="w-6 h-6"></i>
+            </button>
+        </div>
+        
+        <div id="loading-screen" class="fixed inset-0 flex flex-col items-center justify-center bg-gray-900 z-[150] transition-opacity duration-500">
+            <i data-lucide="loader-circle" class="w-12 h-12 text-green-400 animate-spin"></i>
+            <p class="mt-4 text-xl font-semibold text-gray-300">Loading Greenly...</p>
+            <p class="text-sm text-gray-500 mt-1">Establishing secure connection via Firebase...</p>
+        </div>
+
+
+        <div id="dashboard-screen" class="w-full screen-transition" style="display: none;">
+            <h1 class="text-4xl font-bold mb-8 text-center text-green-400">Interactive Galaxy Dashboard</h1>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="card p-6 rounded-xl text-center flex flex-col justify-center items-center">
+                    <p class="text-sm uppercase text-gray-400">Carbon Health Score</p>
+                    <div class="text-6xl font-extrabold text-green-400 mt-2">92</div>
+                    <p class="text-sm text-gray-300 mt-1">Excellent Performance</p>
+                </div>
+                <div class="card p-6 rounded-xl text-center">
+                    <p class="text-sm uppercase text-gray-400">Total CO₂ Emissions (Monthly)</p>
+                    <div class="text-4xl font-extrabold text-white mt-2">45,890 <span class="text-xl font-normal">kg</span></div>
+                    <p class="text-red-400 flex items-center justify-center text-sm mt-1">
+                        <i data-lucide="arrow-up" class="w-4 h-4 mr-1"></i> 5% vs. Last Month
+                    </p>
+                </div>
+                <div class="card p-6 rounded-xl text-center flex flex-col justify-center items-center">
+                    <p class="text-sm uppercase text-gray-400">Data Reliability Meter</p>
+                    <div class="text-4xl font-extrabold text-blue-400 mt-2" id="reliability-score">100%</div>
+                    <p class="text-sm text-gray-300 mt-1">Last Sync: <span id="last-sync">Just now</span></p>
+                </div>
+            </div>
+
+            <div id="galaxy-svg-container" class="card rounded-xl p-4 md:p-8 flex items-center justify-center">
+                <svg id="galaxy-svg" class="w-full h-full"></svg>
+            </div>
+            <div class="text-center mt-4 text-gray-400">Click a planet to see category details (simulated zoom).</div>
+        </div>
+
+        <div id="proof-screen" class="w-full screen-transition" style="display: none;">
+            <h1 class="text-4xl font-bold mb-8 text-center text-blue-400">Green Proof System™ & Verification</h1>
+            <div class="max-w-4xl mx-auto card p-8 rounded-xl space-y-6">
+                
+                <div class="text-lg font-semibold text-gray-300 flex items-center">
+                    <i data-lucide="rocket" class="w-6 h-6 mr-2 text-green-400"></i>
+                    Data Reliability: <span class="text-blue-400 ml-2" id="proof-reliability">98% Verified</span>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="p-4 bg-gray-700/50 rounded-lg space-y-2">
+                        <label class="text-sm font-medium text-gray-400 flex items-center justify-between">
+                            Fuel Usage (Liters)
+                            <span id="fuel-warning" class="text-red-400 text-xs flex items-center hidden"><i data-lucide="alert-triangle" class="w-4 h-4 mr-1"></i> Anomaly Detected</span>
+                        </label>
+                        <input id="fuel-input" type="number" value="15000" class="w-full p-2 bg-gray-800 rounded-md focus:ring-blue-500 focus:border-blue-500 border-gray-600">
+                        <p class="text-sm text-gray-400" id="fuel-co2">Calculated CO₂: 40,050 kg</p>
+                    </div>
+
+                    <div class="p-4 bg-gray-700/50 rounded-lg space-y-2">
+                        <label class="text-sm font-medium text-gray-400">Energy Consumption (kWh)</label>
+                        <input type="number" value="8900" class="w-full p-2 bg-gray-800 rounded-md focus:ring-blue-500 focus:border-blue-500 border-gray-600">
+                        <p class="text-sm text-gray-400">Source: Smart Meter (Auto Sync)</p>
+                    </div>
+
+                    <div class="p-4 bg-gray-700/50 rounded-lg space-y-2">
+                        <label class="text-sm font-medium text-gray-400">Packaging (kg)</label>
+                        <input type="number" value="1200" class="w-full p-2 bg-gray-800 rounded-md focus:ring-blue-500 focus:border-blue-500 border-gray-600">
+                        <p class="text-sm text-gray-400">Verified by: AI Check</p>
+                    </div>
+
+                    <div class="p-4 bg-gray-700/50 rounded-lg space-y-2">
+                        <label class="text-sm font-medium text-gray-400">Waste (kg)</label>
+                        <input type="number" value="450" class="w-full p-2 bg-gray-800 rounded-md focus:ring-blue-500 focus:border-blue-500 border-gray-600">
+                        <p class="text-sm text-gray-400">Diversion Rate: 80%</p>
+                    </div>
+                </div>
+
+                <button onclick="simulateVerification()" class="w-full py-3 bg-green-600 hover:bg-green-700 rounded-lg font-semibold transition duration-200">
+                    Submit Data for AI Verification
+                </button>
+            </div>
+        </div>
+
+        <div id="gamification-screen" class="w-full screen-transition" style="display: none;">
+            <h1 class="text-4xl font-bold mb-8 text-center text-yellow-400">Gamification Hub – Friendly Competition!</h1>
+            
+            <div class="max-w-4xl mx-auto card p-8 rounded-xl space-y-8">
+                <h2 class="text-2xl font-semibold text-gray-200 border-b border-gray-700 pb-2">Department Leaderboard (Eco Points)</h2>
+                <div id="leaderboard" class="space-y-3">
+                    </div>
+                
+                <h2 class="text-2xl font-semibold text-gray-200 border-b border-gray-700 pb-2">Achievements & Badges</h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="badges-container">
+                    </div>
+
+                <h2 class="text-2xl font-semibold text-gray-200 border-b border-gray-700 pb-2">New Challenges</h2>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="p-4 bg-yellow-900/40 rounded-lg border border-yellow-500/50">
+                        <p class="font-bold text-yellow-300">Eco-Route Pioneer</p>
+                        <p class="text-sm text-gray-300 mt-1">Use AI-optimized routes 5 times this week. Reward: 150 Eco Points.</p>
+                        <button class="mt-3 text-xs px-3 py-1 bg-yellow-500 text-gray-900 font-bold rounded-full">Join Challenge</button>
+                    </div>
+                    <div class="p-4 bg-green-900/40 rounded-lg border border-green-500/50">
+                        <p class="font-bold text-green-300">Green Fleet Quest</p>
+                        <p class="text-sm text-gray-300 mt-1">Log 100km in electric/hybrid vehicles. Reward: 300 Eco Points.</p>
+                        <button class="mt-3 text-xs px-3 py-1 bg-green-500 text-gray-900 font-bold rounded-full">Join Challenge</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="reports-screen" class="w-full screen-transition" style="display: none;">
+            <h1 class="text-4xl font-bold mb-8 text-center text-pink-400">Reports & AI Accuracy Guardian</h1>
+            <div class="max-w-6xl mx-auto space-y-6">
+
+                <div class="card p-6 rounded-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-200">Monthly CO₂ Emissions Trend</h2>
+                    <div id="reports-chart-container" class="w-full h-80">
+                        <svg id="reports-chart-svg" class="w-full h-full"></svg>
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="card p-4 rounded-xl">
+                        <h3 class="font-bold text-lg text-green-400 flex items-center"><i data-lucide="lightbulb" class="w-5 h-5 mr-2"></i> AI Insight: Fleet</h3>
+                        <p class="text-sm text-gray-300 mt-1">Switching 30% of your current fleet to hybrid trucks can reduce Transport emissions by 22% annually.</p>
+                    </div>
+                    <div class="card p-4 rounded-xl">
+                        <h3 class="font-bold text-lg text-blue-400 flex items-center"><i data-lucide="trending-down" class="w-5 h-5 mr-2"></i> Anomaly Alert</h3>
+                        <p class="text-sm text-gray-300 mt-1">Predicted next month's fuel usage is 10% lower. Verify that the recent shift to Route B is sustainable.</p>
+                    </div>
+                    <div class="card p-4 rounded-xl">
+                        <h3 class="font-bold text-lg text-yellow-400 flex items-center"><i data-lucide="file-text" class="w-5 h-5 mr-2"></i> Action Required</h3>
+                        <p class="text-sm text-gray-300 mt-1">Export-ready data for Q4 sustainability audit is complete. Reliability Score: 100%.</p>
+                    </div>
+                </div>
+                
+                <button class="w-full py-3 bg-pink-600 hover:bg-pink-700 rounded-xl font-semibold transition duration-200 flex items-center justify-center">
+                    <i data-lucide="download" class="w-5 h-5 mr-2"></i> Generate and Export PDF Report
+                </button>
+            </div>
+        </div>
+        
+        <div id="security-screen" class="w-full screen-transition" style="display: none;">
+            <h1 class="text-4xl font-bold mb-8 text-center text-indigo-400">Data Security & Backup Star Map</h1>
+            <div class="max-w-4xl mx-auto space-y-6">
+                
+                <div class="card p-8 rounded-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-200">Backup Star Map (Restore Points)</h2>
+                    <div id="star-map-visualization" class="w-full h-64 bg-gray-800/50 rounded-lg p-4 flex items-center justify-center">
+                        <p class="text-gray-500">
+                            [Visual Placeholder: Simulated constellation showing daily backup points]
+                            <br>Last Backup: Today at 02:00 AM (Encrypted)
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="card p-4 rounded-xl">
+                        <h3 class="font-bold text-lg text-green-400 flex items-center"><i data-lucide="lock" class="w-5 h-5 mr-2"></i> Encryption & Storage</h3>
+                        <p class="text-sm text-gray-300 mt-1">All data is secured via AES-256 encryption and stored in the cloud. Transparent, reliable storage.</p>
+                    </div>
+                    <div class="card p-4 rounded-xl">
+                        <h3 class="font-bold text-lg text-blue-400 flex items-center"><i data-lucide="user-check" class="w-5 h-5 mr-2"></i> Audit Trail</h3>
+                        <p class="text-sm text-gray-300 mt-1">Full, transparent audit trail of all data changes and verification activities is available for compliance.</p>
+                    </div>
+                </div>
+                
+            </div>
+        </div>
+        
+    </div>
+    
+    <div id="greenly-orb" class="greenly-orb bg-green-400 p-4 rounded-full orb-glow">
+        <i data-lucide="bot" class="w-8 h-8 text-gray-900"></i>
+    </div>
+    <div id="orb-message" class="fixed bottom-24 right-20 bg-gray-900 card p-3 rounded-xl shadow-xl max-w-xs transition-opacity duration-300 opacity-0 pointer-events-none">
+        <p class="text-sm text-gray-200">
+            Welcome to Greenly! I'm your AI guide. Let's start with the Green Proof System to verify your recent fuel data.
+        </p>
+    </div>
+
+
+    <script type="module">
+        // --- MANDATORY FIREBASE IMPORTS ---
+        // Note: These imports are required by the canvas but are not fully initialized 
+        // without a full Firebase project config and custom token.
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, query, setDoc, getDocs, updateDoc, collectionGroup, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- GLOBAL CANVAS VARIABLES ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-greenly-id';
+        const firebaseConfig = typeof _firebase_config !== 'undefined' ? JSON.parse(_firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId = 'loading-user';
+        let isAuthReady = false;
+        
+        // Use the debug log level for development visibility
+        // setLogLevel('debug'); // Commented out for cleaner console output in a static example
+
+
+        // --- APPLICATION STATE & DATA ---
+        let appState = {
+            screen: 'dashboard',
+            userData: {
+                carbonScore: 92,
+                totalCO2: 45890, // kg
+                reliability: 100, // percentage
+                lastSync: new Date().toLocaleTimeString(),
+                leaderboard: [
+                    { id: 'logistics', name: 'Logistics Dept', points: 1250, rank: 1, color: '#34d399' },
+                    { id: 'warehousing', name: 'Warehousing Team', points: 980, rank: 2, color: '#60a5fa' },
+                    { id: 'delivery', name: 'Delivery Drivers', points: 720, rank: 3, color: '#fcd34d' },
+                    { id: 'admin', name: 'Administration', points: 300, rank: 4, color: '#f87171' },
+                ],
+                planets: [
+                    { id: 'transport', name: 'Transport', value: 55, color: '#ef4444', radius: 40, detail: 'Biggest contributor (55%)' },
+                    { id: 'energy', name: 'Energy', value: 25, color: '#f59e0b', radius: 30, detail: 'Stable, moderate use (25%)' },
+                    { id: 'packaging', name: 'Packaging', value: 10, color: '#10b981', radius: 20, detail: 'Excellent waste reduction (10%)' },
+                    { id: 'waste', name: 'Waste', value: 10, color: '#a855f7', radius: 20, detail: 'Near zero waste (10%)' },
+                ],
+                monthlyEmissions: [
+                    { month: 'Jan', co2: 50 }, { month: 'Feb', co2: 45 }, { month: 'Mar', co2: 35 },
+                    { month: 'Apr', co2: 40 }, { month: 'May', co2: 30 }, { month: 'Jun', co2: 55 },
+                    { month: 'Jul', co2: 50 }, { month: 'Aug', co2: 48 }, { month: 'Sep', co2: 42 },
+                    { month: 'Oct', co2: 40 }, { month: 'Nov', co2: 45 }, { month: 'Dec', co2: 38, isPredicted: true },
+                ]
+            }
+        };
+
+        // Helper function for D3 translate
+        const translate = (x, y) => translate(${x},${y});
+        
+        // --- CORE UI FUNCTIONS ---
+
+        /**
+         * Switches the active screen/view in the application.
+         * @param {string} newScreen - The ID of the screen to switch to.
+         */
+        window.changeScreen = (newScreen) => {
+            appState.screen = newScreen;
+            const screens = ['dashboard', 'proof', 'gamification', 'reports', 'security'];
+            
+            screens.forEach(id => {
+                const screenElement = document.getElementById(${id}-screen);
+                if (screenElement) {
+                    // Hide all screens
+                    screenElement.style.display = 'none'; 
+                }
+                const navButton = document.getElementById(nav-${id});
+                if(navButton) {
+                    // Reset all nav button styles
+                    navButton.classList.remove('bg-blue-600');
+                    navButton.classList.add('bg-gray-700');
+                }
+            });
+
+            // Show the new screen and update nav button
+            const activeScreen = document.getElementById(${newScreen}-screen);
+            if (activeScreen) {
+                activeScreen.style.display = 'block';
+            }
+            const activeNavButton = document.getElementById(nav-${newScreen});
+            if(activeNavButton) {
+                activeNavButton.classList.remove('bg-gray-700');
+                activeNavButton.classList.add('bg-blue-600');
+            }
+
+            // Re-render D3 elements and dynamic content on switch
+            if (newScreen === 'dashboard') {
+                renderGalaxyDashboard();
+                updateDashboardMetrics();
+            } else if (newScreen === 'reports') {
+                renderReportsChart();
+            } else if (newScreen === 'gamification') {
+                renderGamification();
+            } else if (newScreen === 'proof') {
+                updateProofScreen();
+            }
+            
+            // Reinitialize lucide icons for the new screen's elements
+            lucide.createIcons();
+        };
+
+        /**
+         * Updates dashboard and proof screen metrics based on appState.
+         */
+        const updateDashboardMetrics = () => {
+             document.getElementById('reliability-score').textContent = ${appState.userData.reliability}%;
+             document.getElementById('last-sync').textContent = appState.userData.lastSync;
+             // Add other metric updates here if needed
+        };
+        
+        /**
+         * Updates elements specific to the Proof screen.
+         */
+        const updateProofScreen = () => {
+            const proofReliability = document.getElementById('proof-reliability');
+            if (appState.userData.reliability < 100) {
+                 proofReliability.textContent = ${appState.userData.reliability}% Verified (Requires Review);
+            } else {
+                 proofReliability.textContent = '100% Verified (Data Clean)';
+            }
+        };
+
+        /**
+         * Simulates the AI verification process and updates the score.
+         */
+        window.simulateVerification = () => {
+            const fuelInput = document.getElementById('fuel-input');
+            const fuelWarning = document.getElementById('fuel-warning');
+            
+            fuelWarning.classList.add('hidden');
+            
+            if (parseInt(fuelInput.value) > 17000) {
+                // Anomaly detected
+                fuelWarning.classList.remove('hidden');
+                appState.userData.reliability = 90;
+                showOrbMessage("Verification failed! The fuel data seems suspicious. I've flagged it for manual review. Check the 'Anomaly Detected' warning.", 8000);
+            } else {
+                // Verification successful
+                appState.userData.reliability = 100;
+                showOrbMessage("Success! All data passed the Green Proof AI check. Your Data Reliability Meter is back to 100%. Great work!", 5000);
+            }
+            
+            // Update Dashboard and Proof metrics instantly
+            updateDashboardMetrics();
+            updateProofScreen();
+        };
+
+        /**
+         * The Greenly Orb AI assistant functionality.
+         * @param {string} message - The message to display.
+         * @param {number} duration - How long to display the message in milliseconds.
+         */
+        const orbElement = document.getElementById('greenly-orb');
+        const orbMessageElement = document.getElementById('orb-message');
+        const orbTextElement = orbMessageElement.querySelector('p');
+        let orbTimer = null;
+
+        const showOrbMessage = (message, duration = 4000) => {
+            clearTimeout(orbTimer);
+            orbTextElement.textContent = message;
+            orbMessageElement.classList.remove('opacity-0', 'pointer-events-none');
+            orbMessageElement.classList.add('opacity-100');
+            
+            orbTimer = setTimeout(() => {
+                orbMessageElement.classList.remove('opacity-100');
+                orbMessageElement.classList.add('opacity-0', 'pointer-events-none');
+            }, duration);
+        };
+        
+        orbElement.addEventListener('click', () => {
+            showOrbMessage("I am Greenly Orb. I track anomalies, verify your data, and offer personalized insights. How can I assist you now?", 6000);
+        });
+
+
+        // --- D3.js VISUALIZATION FUNCTIONS ---
+        
+        /**
+         * Renders the Interactive Galaxy Dashboard using D3.js.
+         */
+        const renderGalaxyDashboard = () => {
+            const container = document.getElementById('galaxy-svg-container');
+            const svg = d3.select("#galaxy-svg");
+            // Clear previous content
+            svg.selectAll("*").remove(); 
+            
+            // Define dimensions
+            const width = container.clientWidth;
+            const height = 500;
+            svg.attr("width", width).attr("height", height);
+
+            // Add subtle galaxy background effect (simulated)
+            svg.append("circle")
+                .attr("cx", width / 2)
+                .attr("cy", height / 2)
+                .attr("r", 150)
+                .attr("fill", "url(#galaxy-gradient-bg)");
+            
+            // Define a radial gradient for the central glow
+            const defs = svg.append("defs");
+            defs.append("radialGradient")
+                .attr("id", "galaxy-gradient-bg")
+                .attr("cx", "50%")
+                .attr("cy", "50%")
+                .attr("r", "50%")
+                .selectAll("stop")
+                .data([
+                    {offset: "0%", color: "rgba(52, 211, 153, 0.5)"},
+                    {offset: "100%", color: "rgba(12, 17, 30, 0)"}
+                ])
+                .enter().append("stop")
+                .attr("offset", d => d.offset)
+                .attr("stop-color", d => d.color);
+
+            // Central Planet (Company)
+            const centralPlanet = svg.append("g")
+                .attr("class", "central-planet")
+                .attr("transform", translate(width / 2, height / 2));
+
+            centralPlanet.append("circle")
+                .attr("r", 60)
+                .attr("fill", "#10b981") // Main green color
+                .attr("stroke", "#34d399")
+                .attr("stroke-width", 3)
+                .style("filter", "url(#planet-glow)");
+
+            centralPlanet.append("text")
+                .attr("text-anchor", "middle")
+                .attr("y", 5)
+                .attr("fill", "white")
+                .attr("font-size", 16)
+                .text("Our Footprint");
+            
+            // Add filter for glow effect
+            defs.append("filter")
+                .attr("id", "planet-glow")
+                .append("feGaussianBlur")
+                .attr("stdDeviation", 5)
+                .attr("result", "coloredBlur");
+            
+            // Orbiting Planets (Emission Categories)
+            const planets = appState.userData.planets;
+            const orbitRadius = 150;
+            const angleStep = (2 * Math.PI) / planets.length;
+
+            planets.forEach((p, i) => {
+                const angle = i * angleStep - Math.PI / 4; // Start angle offset
+                const x = orbitRadius * Math.cos(angle);
+                const y = orbitRadius * Math.sin(angle);
+
+                const planetGroup = svg.append("g")
+                    .attr("class", "orbiting-planet cursor-pointer transition transform hover:scale-110")
+                    .attr("transform", translate(width / 2 + x, height / 2 + y))
+                    .on("click", () => {
+                        showOrbMessage(Zooming into ${p.name} data. Current detail: ${p.detail}, 3000);
+                    });
+
+                planetGroup.append("circle")
+                    .attr("r", p.radius)
+                    .attr("fill", p.color)
+                    .attr("stroke", "white")
+                    .attr("stroke-width", 1.5)
+                    .attr("opacity", 0.8);
+
+                planetGroup.append("text")
+                    .attr("text-anchor", "middle")
+                    .attr("y", p.radius + 15)
+                    .attr("fill", "white")
+                    .attr("font-size", 12)
+                    .text(p.name);
+            });
+        };
+        
+        /**
+         * Renders the Reports Trend Chart using D3.js.
+         */
+        const renderReportsChart = () => {
+            const data = appState.userData.monthlyEmissions;
+            const container = document.getElementById('reports-chart-container');
+            const svg = d3.select("#reports-chart-svg");
+            svg.selectAll("*").remove(); // Clear previous content
+
+            // Use container.clientWidth for responsiveness
+            const margin = {top: 20, right: 30, bottom: 40, left: 50},
+                width = container.clientWidth - margin.left - margin.right,
+                height = 320 - margin.top - margin.bottom;
+
+            const chartGroup = svg.append("g")
+                .attr("transform", translate(margin.left,margin.top));
+
+            // X axis
+            const x = d3.scaleBand()
+                .range([0, width])
+                .domain(data.map(d => d.month))
+                .padding(0.2);
+
+            chartGroup.append("g")
+                .attr("transform", translate(0,height))
+                .call(d3.axisBottom(x).tickSizeOuter(0))
+                .selectAll("text")
+                .attr("fill", "#ccc");
+
+            // Y axis
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(data, d => d.co2) + 10])
+                .range([height, 0]);
+
+            chartGroup.append("g")
+                .call(d3.axisLeft(y).ticks(5))
+                .selectAll("text")
+                .attr("fill", "#ccc");
+            
+            // Y axis label
+            chartGroup.append("text")
+                .attr("transform", "rotate(-90)")
+                .attr("y", 0 - margin.left)
+                .attr("x", 0 - (height / 2))
+                .attr("dy", "1em")
+                .attr("fill", "#ccc")
+                .style("text-anchor", "middle")
+                .text("CO₂ Emissions (k kg)");
+
+            // Bars
+            chartGroup.selectAll(".bar")
+                .data(data)
+                .enter().append("rect")
+                .attr("class", "bar")
+                .attr("x", d => x(d.month))
+                .attr("y", d => y(d.co2))
+                .attr("width", x.bandwidth())
+                .attr("height", d => height - y(d.co2))
+                .attr("fill", d => d.isPredicted ? "#e11d48" : "#3b82f6") // Red for predicted, blue for actual
+                .attr("opacity", d => d.isPredicted ? 0.7 : 1)
+                .attr("rx", 3); // Rounded corners
+
+            // Tooltip / Hover effects (simplified)
+             const tooltip = d3.select("body").append("div")
+                .attr("class", "tooltip")
+                .style("opacity", 0)
+                .style("position", "absolute")
+                .style("background-color", "rgba(17, 24, 39, 0.9)")
+                .style("border", "1px solid #60a5fa")
+                .style("padding", "8px")
+                .style("border-radius", "4px")
+                .style("color", "white")
+                .style("pointer-events", "none")
+                .style("font-size", "12px");
+
+            chartGroup.selectAll(".bar")
+                .on("mouseover", function(event, d) {
+                    d3.select(this).attr("opacity", 0.5);
+                    tooltip.transition()
+                        .duration(200)
+                        .style("opacity", 1);
+                    tooltip.html(Month: ${d.month}<br>CO₂: ${d.co2}k kg ${d.isPredicted ? "(Predicted)" : "(Actual)"})
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 28) + "px");
+                })
+                .on("mouseout", function(d) {
+                    d3.select(this).attr("opacity", d => d.isPredicted ? 0.7 : 1);
+                    tooltip.transition()
+                        .duration(500)
+                        .style("opacity", 0);
+                });
+        };
+        
+        /**
+         * Renders the dynamic content for the Gamification screen.
+         */
+        const renderGamification = () => {
+            const leaderboardContainer = document.getElementById('leaderboard');
+            leaderboardContainer.innerHTML = ''; // Clear existing content
+
+            appState.userData.leaderboard.forEach(dept => {
+                const item = document.createElement('div');
+                item.className = 'flex justify-between items-center p-3 rounded-lg border-l-4 shadow-md transition duration-300 hover:bg-gray-700/50';
+                item.style.borderColor = dept.color;
+                
+                let rankIcon;
+                switch(dept.rank) {
+                    case 1: rankIcon = <i data-lucide="trophy" class="w-5 h-5 text-yellow-400"></i>; break;
+                    case 2: rankIcon = <i data-lucide="award" class="w-5 h-5 text-gray-400"></i>; break;
+                    case 3: rankIcon = <i data-lucide="shield" class="w-5 h-5 text-amber-600"></i>; break;
+                    default: rankIcon = <span class="text-sm text-gray-400">${dept.rank}</span>;
+                }
+
+                item.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        ${rankIcon}
+                        <p class="font-semibold text-white">${dept.name}</p>
+                    </div>
+                    <div class="text-lg font-bold" style="color: ${dept.color}">${dept.points} <span class="text-sm font-normal text-gray-400">Pts</span></div>
+                `;
+                leaderboardContainer.appendChild(item);
+            });
+            
+             // Render Badges (Placeholder)
+            const badgesContainer = document.getElementById('badges-container');
+            badgesContainer.innerHTML = `
+                <div class="card p-3 rounded-lg text-center opacity-50 hover:opacity-100 transition duration-200">
+                    <i data-lucide="leaf" class="w-8 h-8 mx-auto text-green-500"></i>
+                    <p class="text-xs mt-1 text-gray-300">Eco Starter</p>
+                </div>
+                <div class="card p-3 rounded-lg text-center opacity-50 hover:opacity-100 transition duration-200">
+                    <i data-lucide="truck" class="w-8 h-8 mx-auto text-blue-500"></i>
+                    <p class="text-xs mt-1 text-gray-300">Route Master</p>
+                </div>
+                <div class="card p-3 rounded-lg text-center opacity-50 hover:opacity-100 transition duration-200">
+                    <i data-lucide="zap" class="w-8 h-8 mx-auto text-yellow-500"></i>
+                    <p class="text-xs mt-1 text-gray-300">Energy Saver</p>
+                </div>
+                <div class="card p-3 rounded-lg text-center opacity-50 hover:opacity-100 transition duration-200">
+                    <i data-lucide="dollar-sign" class="w-8 h-8 mx-auto text-green-500"></i>
+                    <p class="text-xs mt-1 text-gray-300">Cost Cutter</p>
+                </div>
+            `;
+            
+            // Reinitialize icons after updating innerHTML
+            lucide.createIcons();
+        };
+
+        /**
+         * Initializes Firebase and sets up the application flow.
+         */
+        const initApp = async () => {
+            try {
+                // Initialize Firebase
+                if (Object.keys(firebaseConfig).length > 0) {
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    // Sign in
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                        console.log("Signed in with custom token.");
+                    } else {
+                        await signInAnonymously(auth);
+                        console.log("Signed in anonymously.");
+                    }
+                } else {
+                    console.error("Firebase config is missing. Running in simulation mode.");
+                    userId = crypto.randomUUID(); // Fallback ID for simulation
+                }
+
+                // Auth state listener
+                onAuthStateChanged(auth, (user) => {
+                    isAuthReady = true;
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('auth-status').textContent = User: ${userId.substring(0, 8)}...;
+                        // Start real-time data listener here
+                        listenForDataChanges();
+                    } else {
+                         userId = crypto.randomUUID();
+                         document.getElementById('auth-status').textContent = User: ${userId.substring(0, 8)}... (Anon);
+                    }
+                    // Hide loading screen and show app content after auth check
+                    document.getElementById('loading-screen').style.opacity = '0';
+                    setTimeout(() => {
+                        document.getElementById('loading-screen').style.display = 'none';
+                        window.changeScreen('dashboard'); // Initial screen
+                    }, 500);
+                });
+
+            } catch (error) {
+                console.error("Firebase initialization or sign-in failed:", error);
+                document.getElementById('auth-status').textContent = 'Auth Error';
+                 // Still proceed to show the dashboard in case of minor auth error
+                document.getElementById('loading-screen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('loading-screen').style.display = 'none';
+                    window.changeScreen('dashboard'); // Initial screen
+                }, 500);
+            }
+        };
+
+        /**
+         * Sets up the onSnapshot listener for the user's data.
+         * For this example, we will simulate the data fetch.
+         */
+        const listenForDataChanges = () => {
+            // Placeholder for a real Firestore onSnapshot listener
+            // Example: onSnapshot(doc(db, "artifacts", appId, "users", userId, "data", "metrics"), (doc) => { ... });
+            console.log("Listening for user data changes (Simulated).");
+        };
+
+        // Resize observer for responsiveness (especially for D3 charts)
+        const resizeObserver = new ResizeObserver(entries => {
+            if (appState.screen === 'dashboard') {
+                renderGalaxyDashboard();
+            } else if (appState.screen === 'reports') {
+                renderReportsChart();
+            }
+        });
+
+        // Start the application after the DOM is fully loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            initApp();
+            // Observe the main container for size changes
+            resizeObserver.observe(document.getElementById('galaxy-svg-container')); 
+            resizeObserver.observe(document.getElementById('reports-chart-container')); 
+        });
+
+    </script>
+</body>
+</html>
